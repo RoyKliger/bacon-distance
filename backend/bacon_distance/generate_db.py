@@ -1,66 +1,76 @@
-import json
 import pandas as pd
 import os
+from neo4j import GraphDatabase
+import time
 
 
-DB_PATH = os.getenv("DB_PATH", "db.json")
 TSV_PATH = os.getenv("TSV_PATH", "../tsv")
-
-titles_df = pd.read_csv(
-    f"{TSV_PATH}/title.basics.tsv",
-    sep="\t",
-    usecols=["tconst", "primaryTitle", "titleType"],
-)
-titles_df = titles_df[titles_df["titleType"] == "movie"]
-titles = {row.tconst: row.primaryTitle for row in titles_df.itertuples(index=False)}
-print(f"Total movies: {len(titles)}")
-
-principals_df = pd.read_csv(
-    f"{TSV_PATH}/title.principals.tsv",
-    sep="\t",
-    usecols=["tconst", "nconst", "category"],
-)
-principals_df = principals_df[principals_df["category"].isin(["actor", "actress"])]
-principals = [
-    (row.tconst, row.nconst)
-    for row in principals_df.itertuples(index=False)
-    if row.tconst in titles
-]
-nconsts = set(nconst for _, nconst in principals)
-print(f"Total actors/actresses for all movies: {len(nconsts)}")
-
-names_df = pd.read_csv(
-    f"{TSV_PATH}/name.basics.tsv", sep="\t", usecols=["nconst", "primaryName"]
-)
-names = {
-    row.nconst: row.primaryName
-    for row in names_df.itertuples(index=False)
-    if row.nconst in nconsts
-}
-print(f"Total unique actors/actresses: {len(names)}")
+URI = os.getenv("NEO4J_URI", "bolt://localhost:7687")
+USER = os.getenv("NEO4J_USER", "neo4j")
+PASSWORD = os.getenv("NEO4J_PASSWORD", "password")
 
 
-def generate_db(max_movies=None, max_actors=None):
+def generate_db():
+    """Generates a Neo4j graph database from the imdb .tsv files."""
+    driver = GraphDatabase.driver(URI, auth=(USER, PASSWORD))
+    driver.verify_connectivity()
 
-    movies = {title: [] for title in titles.values()}
-    actors = {}
-    for tconst, nconst in principals:
-        title = titles.get(tconst)
-        name = names.get(nconst)
-        if title and name:
-            movies[title].append(name)
-            if name not in actors:
-                actors[name] = []
-            actors[name].append(title)
+    with driver.session() as session:
+        session.run("MATCH (n) DETACH DELETE n")
 
-    if max_movies:
-        movies = dict(list(movies.items())[:max_movies])
-    if max_actors:
-        actors = dict(list(actors.items())[:max_actors])
+        titles_df = pd.read_csv(
+            f"{TSV_PATH}/title.basics.tsv",
+            sep="\t",
+            usecols=["tconst", "primaryTitle", "titleType"],
+        )
+        titles_df = titles_df[titles_df["titleType"] == "movie"]
+        titles_df = titles_df.dropna(subset=["primaryTitle"])
+        titles = titles_df.to_dict(orient="records")
 
-    return {"movies": movies, "actors": actors}
+        session.run(
+            """
+            UNWIND $titles AS title
+            CREATE (:Movie {id: title.tconst, name: title.primaryTitle})
+            """,
+            titles=titles,
+        )
+
+        names_df = pd.read_csv(
+            f"{TSV_PATH}/name.basics.tsv",
+            sep="\t",
+            usecols=["nconst", "primaryName"],
+        )
+        names = names_df.to_dict(orient="records")
+
+        session.run(
+            """
+            UNWIND $names AS name
+            CREATE (:Actor {id: name.nconst, name: name.primaryName})
+            """,
+            names=names,
+        )
+
+        principals_df = pd.read_csv(
+            f"{TSV_PATH}/title.principals.tsv",
+            sep="\t",
+            usecols=["tconst", "nconst", "category"],
+        )
+        principals_df = principals_df[
+            principals_df["category"].isin(["actor", "actress"])
+        ]
+        principals = principals_df.to_dict(orient="records")
+
+        session.run(
+            """
+            UNWIND $principals AS principal
+            MATCH (a:Actor {id: principal.nconst}), (m:Movie {id: principal.tconst})
+            CREATE (a)-[:ACTED_IN]->(m)
+            """,
+            principals=principals,
+        )
+    driver.close()
 
 
-db = generate_db()
-with open(DB_PATH, "w") as f:
-    json.dump(db, f)
+if __name__ == "__main__":
+    time.sleep(10)
+    generate_db()
