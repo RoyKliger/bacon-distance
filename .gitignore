@@ -209,3 +209,7 @@ __marimo__/
 
 tsv/
 */db.json
+
+*.js
+*.vite
+node_modules/
