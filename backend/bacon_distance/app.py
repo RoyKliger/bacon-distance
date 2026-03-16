@@ -2,11 +2,13 @@ from flask import Flask, request, jsonify
 from flask_cors import CORS
 from bacon_distance import calculate_bacon_distance
 import json
+import os
+
 
 app = Flask(__name__)
 CORS(app)
 
-DB_PATH = "db.json"
+DB_PATH = os.getenv("DB_PATH", "db.json")
 
 with open(DB_PATH, "r") as f:
     db = json.load(f)

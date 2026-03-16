@@ -2,9 +2,9 @@ import json
 import argparse
 from collections import deque
 from typing import Dict, List
+import os
 
-
-DB_PATH = "db.json"
+DB_PATH = os.getenv("DB_PATH", "db.json")
 
 
 def calculate_bacon_distance(
