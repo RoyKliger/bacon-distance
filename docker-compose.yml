@@ -1,0 +1,20 @@
+
+services:
+  backend:
+    build: ./backend
+    ports:
+      - "5000:5000"
+    environment:
+      - DB_PATH=bacon_distance/db.json
+      - TSV_PATH=/app/tsv
+    volumes:
+      - ./backend/tsv:/app/tsv
+  frontend:
+    build: ./frontend
+    container_name: frontend
+    ports:
+      - "5173:5173"
+    environment:
+      - VITE_SERVER_URL=http://localhost:5000
+    depends_on:
+      - backend

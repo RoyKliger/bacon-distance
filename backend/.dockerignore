@@ -1,0 +1,7 @@
+__pycache__/
+.venv/
+*.json
+*.egg-info/
+tsv/
+.dockerignore
+Dockerfile
