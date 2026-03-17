@@ -8,6 +8,10 @@ services:
       - "7474:7474"
     environment:
       - NEO4J_AUTH=neo4j/password
+      - NEO4J_server_memory_heap_initial__size=2G
+      - NEO4J_server_memory_heap_max__size=4G
+      - NEO4J_server_memory_pagecache_size=4G
+      - NEO4J_dbms_memory_transaction_total_max=4G
     volumes:
       - neo4j_data:/data
 
@@ -23,7 +27,7 @@ services:
     depends_on:
       - neo4j 
     volumes:
-      - ./backend/tsv:/app/tsv
+      - ./backend:/app
   frontend:
     build: ./frontend
     container_name: frontend

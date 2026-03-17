@@ -12,6 +12,9 @@ driver = GraphDatabase.driver(URI, auth=(USER, PASSWORD))
 
 def calculate_bacon_distance(start_actor: str, target_actor: str) -> int:
     """Calculate the Bacon distance between two actors."""
+    start_actor = start_actor.strip()
+    target_actor = target_actor.strip()
+
     with driver.session() as session:
         actors_in_db = session.run(
             """
@@ -23,8 +26,10 @@ def calculate_bacon_distance(start_actor: str, target_actor: str) -> int:
             target_actor=target_actor,
         ).values("name")
 
-        if len(actors_in_db) < 2:
-            if start_actor == target_actor and len(actors_in_db) == 1:
+        actor_names = set([actor[0] for actor in actors_in_db])
+        print(actor_names)
+        if len(actor_names) < 2:
+            if start_actor == target_actor and len(actor_names) == 1:
                 return 0
             else:
                 return -1
