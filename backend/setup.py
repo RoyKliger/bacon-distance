@@ -7,5 +7,5 @@ setup(
     packages=find_packages(),
     include_package_data=True,
     python_requires=">=3.8",
-    install_requires=["pytest", "pandas", "flask", "flask-cors"],
+    install_requires=["pytest", "pandas", "flask", "flask-cors", "neo4j"],
 )

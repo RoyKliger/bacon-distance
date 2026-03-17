@@ -1,38 +1,53 @@
-import json
 import argparse
-from collections import deque
-from typing import Dict, List
 import os
+from neo4j import GraphDatabase
 
-DB_PATH = os.getenv("DB_PATH", "db.json")
+
+URI = os.getenv("NEO4J_URI", "bolt://localhost:7687")
+USER = os.getenv("NEO4J_USER", "neo4j")
+PASSWORD = os.getenv("NEO4J_PASSWORD", "password")
+
+driver = GraphDatabase.driver(URI, auth=(USER, PASSWORD))
 
 
-def calculate_bacon_distance(
-    movies: Dict[str, List[str]],
-    actors: Dict[str, List[str]],
-    start_actor: str,
-    target_actor: str,
-) -> int:
+def calculate_bacon_distance(start_actor: str, target_actor: str) -> int:
     """Calculate the Bacon distance between two actors."""
-    if start_actor not in actors or target_actor not in actors:
-        return -1
-    visited = {start_actor}
-    queue = deque([(start_actor, 0)])
+    start_actor = start_actor.strip()
+    target_actor = target_actor.strip()
 
-    while queue:
-        current_actor, distance = queue.popleft()
-        if current_actor == target_actor:
-            return distance
+    with driver.session() as session:
+        actors_in_db = session.run(
+            """
+            MATCH (a:Actor)
+            WHERE a.name IN [$start_actor, $target_actor]
+            RETURN a.name as name
+            """,
+            start_actor=start_actor,
+            target_actor=target_actor,
+        ).values("name")
 
-        current_actor_movies = actors[current_actor]
+        actor_names = set([actor[0] for actor in actors_in_db])
+        print(actor_names)
+        if len(actor_names) < 2:
+            if start_actor == target_actor and len(actor_names) == 1:
+                return 0
+            else:
+                return -1
 
-        for movie in current_actor_movies:
-            for colleague in movies[movie]:
-                if colleague not in visited:
-                    visited.add(colleague)
-                    queue.append((colleague, distance + 1))
+        result = session.run(
+            """
+            MATCH (start:Actor {name: $start_actor}), (target:Actor {name: $target_actor})
+            MATCH p = shortestPath((start)-[:ACTED_IN*]-(target))
+            RETURN length(p) / 2 AS distance
+            """,
+            start_actor=start_actor,
+            target_actor=target_actor,
+        ).single()
 
-    return -2
+        if result and result["distance"] is not None:
+            return int(result["distance"])
+        else:
+            return -2
 
 
 def main():
@@ -40,13 +55,7 @@ def main():
     parser.add_argument("actor", type=str)
     args = parser.parse_args()
 
-    with open(DB_PATH, "r") as f:
-        db = json.load(f)
-
-    movies = db["movies"]
-    actors = db["actors"]
-
-    distance = calculate_bacon_distance(movies, actors, args.actor, "Kevin Bacon")
+    distance = calculate_bacon_distance(args.actor, "Kevin Bacon")
     if distance == -1:
         raise Exception(f"{args.actor} is not in the database")
     elif distance == -2:
