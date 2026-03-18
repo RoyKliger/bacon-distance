@@ -1,0 +1,19 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: updater
+spec:
+  selector:
+    matchLabels:
+      app: updater
+  template:
+    metadata:
+      labels:
+        app: updater
+    spec:
+      containers:
+      - name: updater
+        image: roykliger/bacon-updater:latest
+        envFrom:
+        - configMapRef:
+            name: bacon-config
